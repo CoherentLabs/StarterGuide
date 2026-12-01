@@ -52,9 +52,9 @@ function transferDocs() {
     console.log(`[INFO] Checking out ${GH_PAGES_BRANCH} branch`);
     exec(`git checkout -f ${GH_PAGES_BRANCH} --`);
     console.log(`Clearing the previous branch files`);
-    exec('rm -rf *');
+    exec('find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +');
     console.log(`Copying the documentation source from ${docsBuildDir} to the branch`);
-    exec(`cp -R ${docsBuildDir}/* ./`);
+    exec(`cp -R ${docsBuildDir}/. ./`);
     console.log(`Copied the documentation source from ${docsBuildDir} to the branch`);
     console.log(`Creating .nojekyll file`);
     exec(`touch ./.nojekyll`);
