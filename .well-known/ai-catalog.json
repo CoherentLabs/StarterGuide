@@ -1,0 +1,25 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "UI Workflow Guide",
+    "identifier": "did:web:guide.coherent-labs.com",
+    "documentationUrl": "https://guide.coherent-labs.com/"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:guide.coherent-labs.com:skill:ui-workflow-guide-docs",
+      "displayName": "UI Workflow Guide documentation",
+      "type": "application/agent-skills+md",
+      "url": "https://guide.coherent-labs.com/.well-known/agent-skills/ui-workflow-guide-docs/SKILL.md",
+      "description": "Look up the UI Workflow Guide documentation (https://guide.coherent-labs.com/) and read it as Markdown. Covers Layout assets and styling, Polishing, Planning and setup, Logic and interactions, Building with ai, Getting started. Use when the user asks how to use, configure or troubleshoot anything UI Workflow Guide documents.",
+      "digest": "sha256:8c17c696022f50df47b91b8cd683e2920ce1960954c88d8d6846e1ff88f5e574",
+      "representativeQueries": [
+        "Layout assets and styling in UI Workflow Guide",
+        "Polishing in UI Workflow Guide",
+        "Planning and setup in UI Workflow Guide",
+        "Logic and interactions in UI Workflow Guide",
+        "Building with ai in UI Workflow Guide"
+      ]
+    }
+  ]
+}
