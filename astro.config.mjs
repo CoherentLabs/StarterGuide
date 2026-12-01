@@ -6,6 +6,8 @@ import { content } from './src/data/content';
 import starlightAutoSidebar from 'starlight-auto-sidebar'
 
 export default defineConfig({
+	// Needed by coherent-docs-theme to generate the AI agent docs (llms.txt, Markdown pages, robots.txt, .well-known files) on build
+	site: 'https://guide.coherent-labs.com',
 	integrations: [
 		starlight({
 			favicon: '/favicon-32x32.png',
