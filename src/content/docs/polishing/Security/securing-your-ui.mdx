@@ -2,16 +2,16 @@
 title: "Securing Your UI"
 description: "Harden a Gameface UI against injected content, abused engine handlers, malicious mods and hostile player data. Covers what the UI code must do, what the game host must enforce, and a checklist for reviewing changes."
 sidebar:
-    order: 5
+    order: 1
 ---
 
 import Summary from 'coherent-docs-theme/components/Summary.astro';
 import Highlight from 'coherent-docs-theme/components/Highlight.astro';
 
 <Summary>
-    This article walks through the security problems that matter for a Gameface UI, in the order they are usually exploited: injected content, the engine bridge, navigation and outbound requests, data exposure, mods, hostile player content and the shipping build.
+    This article walks through the security problems that matter for a Gameface UI, starting with the release-build settings every shipped game needs, then injected content, the engine bridge, navigation and outbound requests, data exposure, mods and hostile player content.
 
-    Most fixes are a few lines in the UI. Some can only be enforced by the game host in C++, and those are marked so you know what to raise with your engine team. The article closes with a checklist for code review and an agent that runs that review for you.
+    Most fixes are a few lines in the UI. Some can only be enforced by the game host in C++, and those are marked so you know what to raise with your engine team. The article closes with a checklist for code review. To run that review with an agent, see [The Security Reviewer Agent](/polishing/security/security-reviewer-agent/).
 </Summary>
 
 ## Two Facts That Shape Everything
@@ -19,6 +19,19 @@ import Highlight from 'coherent-docs-theme/components/Highlight.astro';
 **Security is owned by your UI and the game host.** Browsers ship features such as Content Security Policy, Trusted Types, Subresource Integrity, sandboxed iframes, `Event.isTrusted` and Web Crypto because they load arbitrary sites from strangers. Gameface is an embedded UI runtime: the game decides what loads, so these protections are applied by the host and the UI code rather than by the engine. This article covers both sides.
 
 **Everything in the client can be changed.** UI files ship as plain text and players can edit them, along with memory and network traffic. <Highlight>The UI displays decisions, it never makes them.</Highlight> Any rule that matters, such as a price, a permission or an entitlement, is enforced in C++ or on the server.
+
+---
+
+## Ship a Locked-Down Build
+
+The Gameface debugger is a powerful development tool, but requires careful protection in release builds. <Highlight>The Gameface debugger listens on network interfaces by design, which is essential for remote development but requires explicit disabling in shipped builds.</Highlight> In release builds, set `SystemSettings::EnableDebugger = false` and `DebuggerPort` to `0` or lower, and remove live-reload hooks and dev servers.
+
+For dependencies, every npm package in the UI bundle runs with full bridge access, so dependency management is critical:
+
+* Commit the lockfile and install with `npm ci` in CI.
+* Run `npm audit` in CI and review every new dependency, including analytics SDKs.
+* Use `npm ci --ignore-scripts` where possible, and keep signing keys off general build agents.
+* Keep the Gameface SDK up to date. It ships its own V8 inside the game process.
 
 ---
 
@@ -171,17 +184,6 @@ Names deserve one more check. With a font that covers Cyrillic, "аdmin" with a 
 
 ---
 
-## Ship a Locked-Down Build
-
-The Gameface debugger is a powerful development tool, but requires careful protection in release builds. <Highlight>The Gameface debugger listens on network interfaces by design, which is essential for remote development but requires explicit disabling in shipped builds.</Highlight> In release builds, set `SystemSettings::EnableDebugger = false` and `DebuggerPort` to `0` or lower, and remove live-reload hooks and dev servers.
-
-For dependencies, every npm package in the UI bundle runs with full bridge access, so dependency management is critical:
-
-* Commit the lockfile and install with `npm ci` in CI.
-* Run `npm audit` in CI and review every new dependency, including analytics SDKs.
-* Use `npm ci --ignore-scripts` where possible, and keep signing keys off general build agents.
-* Keep the Gameface SDK up to date. It ships its own V8 inside the game process.
-
 ---
 
 ## Security Review Checklist
@@ -198,58 +200,4 @@ Each item is visible from a diff.
 * Player text has a length cap, and player images and SVGs go through the resource handler checks.
 * Release config disables the debugger, source maps and `console` output.
 
----
-
-## Automating the Review
-
-The [Gameface MCP](https://github.com/CoherentLabs/Gameface-MCP#agents) repository includes a `security-reviewer` agent that can assist with this review. It reads UI code, the C++ host code around it and build configuration, and checks them against the patterns discussed in this article. It reports findings without modifying files.
-
-The agent only reads code, so it does not require the Gameface Player. It uses the Gameface MCP server's documentation search when available, and can work without it.
-
-### Installing the Agent
-
-Copy your client's folder from the Gameface MCP repository into the same place in your project, then start a new session.
-
-| Client | Folder |
-|---|---|
-| Claude Code | `.claude/agents/` |
-| VS Code (GitHub Copilot) | `.github/agents/` |
-| Cursor | `.cursor/agents/` |
-| Codex | `.codex/agents/` |
-| Gemini CLI | `.gemini/agents/` |
-
-### Running a Review
-
-Provide the files or folders to review, and include the host code when available:
-
-```text
-use security-reviewer to audit src/chat/ and host/ResourceHandler.cpp
-```
-
-Add context if it may not be obvious from the code alone: where the screen's data originates and whether mods or user content load into its View. This helps the agent make accurate assessments. Without it, the agent will infer the context and state its assumptions in the report.
-
-The agent analyzes the code flow itself. Comments about data sources are helpful for understanding but do not substitute for the actual code patterns.
-
-### Reading the Report
-
-The report is organized into three sections:
-
-1. **Findings**, ordered by severity. Each includes an ID (`S1`, `S2`…), severity level, area, `file:line` reference, an explanation of the pattern and the recommended approach to address it.
-2. **Needs host or server check.** Protections that the reviewed code depends on but that exist outside the reviewed files, such as an `OnNavigateTo` allow-list or server-side validation. These are worth discussing with your engine or backend team.
-3. **Checked and fine.** The patterns that could be problematic but were found to be safe in this code, so you have visibility into what was covered.
-
-Severity follows the impact in Gameface:
-
-| Severity | Meaning |
-|---|---|
-| `critical` | Code execution with bridge access, money or account loss, or significant impact from remote or player-supplied content |
-| `high` | Data or secret exposure, a bypassed purchase or permission check, or significant impact from player content |
-| `medium` | Exploitable only together with another issue or a mod |
-| `low` | Additional hardening measures |
-
-After addressing findings, start the prompt with a `Re-check:` line listing the IDs. The agent will verify those findings first, then look for any regressions in the same files:
-
-```text
-Re-check: S1, S3
-use security-reviewer to audit src/chat/
-```
+To run this review with an agent, see [The Security Reviewer Agent](/polishing/security/security-reviewer-agent/).
