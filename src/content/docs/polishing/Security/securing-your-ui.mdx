@@ -7,6 +7,7 @@ sidebar:
 
 import Summary from 'coherent-docs-theme/components/Summary.astro';
 import Highlight from 'coherent-docs-theme/components/Highlight.astro';
+import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 <Summary>
     This article walks through the security problems that matter for a Gameface UI, starting with the release-build settings every shipped game needs, then injected content, the engine bridge, navigation and outbound requests, data exposure, mods and hostile player content.
@@ -39,43 +40,147 @@ For dependencies, every npm package in the UI bundle runs with full bridge acces
 
 Player names, chat, clan tags, mod text, news feeds and server messages are all untrusted. Because Gameface is embedded within the game process rather than isolated like a browser sandbox, a `<script>` tag inserted through `innerHTML` executes with access to the `engine` bridge. This design is intentional: it allows the game to maintain control over UI functionality and permissions.
 
-To preserve this design safely, use `textContent` in JavaScript and `data-bind-value` in data binding for anything a player or server can influence.
+To preserve this design safely, render anything a player or server can influence as text: a JSX expression in SolidJS, `textContent` in vanilla JavaScript and `data-bind-value` in data binding.
 
-```js
-// Unsafe: markup in the name is parsed and scripts run
-row.innerHTML = `<span class="name">${player.name}</span>`;
+<Tabs>
+    <TabItem label="SolidJS">
 
-// Safe: the name is always plain text
-const name = document.createElement('span');
-name.className = 'name';
-name.textContent = player.name;
-row.appendChild(name);
-```
+    ```tsx
+    // Safe: JSX expressions always render as plain text
+    <span class="name">{player.name}</span>
 
-The same applies to every API that parses markup: `outerHTML`, `insertAdjacentHTML`, `data-bind-html`, `document.write`, and framework escape hatches such as Solid's `innerHTML` prop, React's `dangerouslySetInnerHTML` and Vue's `v-html`. Ban them for player data with a lint rule such as `eslint-plugin-no-unsanitized`.
+    // Unsafe: the innerHTML prop parses markup and scripts run
+    <span class="name" innerHTML={player.name} />
+    ```
+
+    </TabItem>
+    <TabItem label="Vanilla JS">
+
+    ```js
+    // Unsafe: markup in the name is parsed and scripts run
+    row.innerHTML = `<span class="name">${player.name}</span>`;
+
+    // Safe: the name is always plain text
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = player.name;
+    row.appendChild(name);
+    ```
+
+    </TabItem>
+</Tabs>
+
+:::caution[Other Markup-Parsing APIs]
+
+The same applies to every API that parses markup: `outerHTML`, `insertAdjacentHTML`, `data-bind-html` and `document.write`. Ban them for player data with a lint rule such as `eslint-plugin-no-unsanitized`.
+
+:::
+
+:::note[Frameworks]
+
+Framework bindings render values as plain text by default. Only their raw-HTML escape hatches are unsafe: Solid's `innerHTML` prop, React's `dangerouslySetInnerHTML` and Vue's `v-html`.
+
+:::
 
 ### Why Sanitizers Cannot Be Used
 
 DOMPurify and similar libraries rely on `DOMParser` and `document.implementation`, which are not available in Gameface by design. When called in Gameface, `sanitize()` returns the input unchanged without raising an error. Additionally, regex-based sanitizers have a broader limitation: they cannot reliably handle all bypass techniques.
 
-For rich text such as bold or colored chat, the recommended approach is to parse a small allow-list of tags yourself and build the elements with `createElement`. See [Building Rich Text](/layout-assets-and-styling/texts--fonts/building-rich-text/) for the approach.
+For rich text such as bold or italic chat, parse a small allow-list of tags yourself and render each piece as text. Anything outside the allow-list, including `<script>`, stays literal text.
+
+```js title="parseRichText.js"
+export const TAGS = { b: 'strong', i: 'em' };
+
+// "Hi <b>all</b>" -> [{ text: 'Hi ', tag: null }, { text: 'all', tag: 'b' }]
+export function parseRichText(input) {
+    const tokens = [];
+    let tag = null;
+    for (const part of input.split(/(<\/?[bi]>)/)) {
+        const match = part.match(/^<(\/?)([bi])>$/);
+        if (match) {
+            tag = match[1] ? null : match[2];
+            continue;
+        }
+        if (part) tokens.push({ text: part, tag });
+    }
+    return tokens;
+}
+```
+
+Render the tokens as elements whose content is always text:
+
+<Tabs>
+    <TabItem label="SolidJS">
+
+    ```tsx
+    import { For } from 'solid-js';
+    import { Dynamic } from 'solid-js/web';
+    import { parseRichText, TAGS } from './parseRichText';
+
+    const RichText = (props: { text: string }) => (
+        <For each={parseRichText(props.text)}>
+            {(token) => (
+                <Dynamic component={token.tag ? TAGS[token.tag] : 'span'}>{token.text}</Dynamic>
+            )}
+        </For>
+    );
+    ```
+
+    </TabItem>
+    <TabItem label="Vanilla JS">
+
+    ```js
+    for (const { text, tag } of parseRichText(message)) {
+        const el = document.createElement(tag ? TAGS[tag] : 'span');
+        el.textContent = text;
+        line.appendChild(el);
+    }
+    ```
+
+    </TabItem>
+</Tabs>
 
 ### Other Places Player Data Becomes Code
 
 * **Binding expressions.** `data-bind-*` attributes are JavaScript expressions. Keep player data in model values, never in a binding attribute or in markup that is bound later.
 * **Strings evaluated as code.** `eval` and `new Function` are powerful tools but should be avoided entirely. Never construct code from data.
 * **Translations.** `data-l10n-id` inserts the translated string as HTML. Treat community translation packs as untrusted and reject markup when loading them.
-* **Untrusted JSON.** Merging a server or `engine.on` payload into settings or a model requires careful handling to avoid polluting `Object.prototype`. Copy only the keys you expect.
+* **Untrusted JSON.** Merging a server or `engine.on` payload into settings or a model requires careful handling to avoid polluting `Object.prototype` or writing state the UI never expected. Copy only the keys you expect.
 
-```js
-const ALLOWED = ['volume', 'subtitles', 'language'];
+In SolidJS the wholesale merge usually happens through the store setter: `setStore(payload)` or `setStore(reconcile(payload))` writes every key the payload carries. Pick the expected keys before they reach the store.
 
-function applySettings(payload) {
-    for (const key of ALLOWED) {
-        if (key in payload) settings[key] = payload[key];
+<Tabs>
+    <TabItem label="SolidJS">
+
+    ```tsx
+    import { createStore } from 'solid-js/store';
+
+    const ALLOWED = ['volume', 'subtitles', 'language'] as const;
+    const [settings, setSettings] = createStore({ volume: 80, subtitles: true, language: 'en' });
+
+    engine.on('SettingsChanged', (payload) => {
+        // Unsafe: setSettings(payload) writes every key in the payload
+        for (const key of ALLOWED) {
+            if (key in payload) setSettings(key, payload[key]);
+        }
+    });
+    ```
+
+    </TabItem>
+    <TabItem label="Vanilla JS">
+
+    ```js
+    const ALLOWED = ['volume', 'subtitles', 'language'];
+
+    function applySettings(payload) {
+        for (const key of ALLOWED) {
+            if (key in payload) settings[key] = payload[key];
+        }
     }
-}
-```
+    ```
+
+    </TabItem>
+</Tabs>
 
 ---
 
@@ -122,6 +227,12 @@ function isAllowedLink(href) {
 ```
 
 Apply the same idea to routing. Map route names to a fixed table instead of building a `location`, hash or dynamic `import()` path from game data. Avoid `javascript:` URLs entirely: they do not run in Gameface, and the View goes blank trying to load them.
+
+:::note[Routing in SolidJS]
+
+The official SolidJS router is not compatible with Gameface; SolidJS projects use the routing provided by the Gameface UI library instead (see [Known SolidJS Limitations](/planning-and-setup/recommended-tech-stack/setting-up-the-gameface-stack/#known-solidjs-limitations)). The same rule applies there: navigate only to routes declared in your code, never to a path built from game or player data.
+
+:::
 
 An "open in system browser" handler deserves particular care. Test this handler against the allow-list carefully. The C++ side must allow only exact `https` origins and show the full URL to the player before opening it.
 
@@ -192,7 +303,7 @@ Each item is visible from a diff.
 
 * No `innerHTML`, `insertAdjacentHTML`, `data-bind-html` or framework raw-HTML prop receives player, server, mod or translation data.
 * No player data inside a `data-bind-*` expression, `eval` or `new Function`.
-* Untrusted JSON is copied key by key, never merged wholesale.
+* Untrusted JSON is copied key by key, never merged wholesale, including through store setters such as `setStore(payload)`.
 * `engine.call` sends IDs, not prices, amounts or permission flags.
 * New C++ handlers validate every argument and are not debug-only handlers left in release.
 * URLs and routes are checked by parsing against an exact allow-list.
