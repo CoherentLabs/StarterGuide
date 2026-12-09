@@ -20,7 +20,7 @@ The site also has full-text search (the search box), but the index is faster to 
 ## Sections
 
 - Layout assets and styling (21 pages)
-- Polishing (16 pages)
+- Polishing (18 pages)
 - Planning and setup (15 pages)
 - Logic and interactions (12 pages)
 - Building with ai (8 pages)

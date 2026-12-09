@@ -6,7 +6,7 @@
       "type": "skill-md",
       "description": "Look up the UI Workflow Guide documentation (https://guide.coherent-labs.com/) and read it as Markdown. Covers Layout assets and styling, Polishing, Planning and setup, Logic and interactions, Building with ai, Getting started. Use when the user asks how to use, configure or troubleshoot anything UI Workflow Guide documents.",
       "url": "https://guide.coherent-labs.com/.well-known/agent-skills/ui-workflow-guide-docs/SKILL.md",
-      "digest": "sha256:8c17c696022f50df47b91b8cd683e2920ce1960954c88d8d6846e1ff88f5e574"
+      "digest": "sha256:f4429d65c485ab19f31af10674790e6e8b26e16c799806e9b89f0728963af756"
     }
   ]
 }
